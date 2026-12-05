@@ -97,76 +97,6 @@
             box-shadow: 0 0 8px #30d158;
         }
 
-        /* Widget Prossimi Eventi */
-        .widget-upcoming {
-            background: var(--card-bg);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            border-radius: var(--radius-lg);
-            padding: 18px;
-            margin-bottom: 20px;
-            border: 1px solid var(--border);
-            box-shadow: var(--shadow-sm);
-        }
-
-        .widget-upcoming-title {
-            font-size: 0.85rem;
-            font-weight: 700;
-            color: var(--text-secondary);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 12px;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .upcoming-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-            gap: 12px;
-        }
-
-        .upcoming-card {
-            background: linear-gradient(135deg, rgba(229, 241, 255, 0.9), rgba(255, 255, 255, 0.95));
-            border: 2px solid var(--accent);
-            box-shadow: 0 4px 14px rgba(0, 122, 255, 0.15);
-            border-radius: var(--radius-md);
-            padding: 14px;
-            position: relative;
-            transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-            cursor: pointer;
-        }
-
-        .upcoming-card:hover {
-            transform: translateY(-2px);
-            box-shadow: var(--shadow-sm);
-        }
-
-        .upcoming-card-type {
-            font-size: 0.72rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            padding: 3px 8px;
-            border-radius: 10px;
-            display: inline-block;
-            margin-bottom: 6px;
-            background: var(--accent);
-            color: #ffffff;
-        }
-
-        .upcoming-card-title {
-            font-size: 0.95rem;
-            font-weight: 700;
-            color: var(--text);
-            margin-bottom: 4px;
-        }
-
-        .upcoming-card-info {
-            font-size: 0.8rem;
-            color: var(--text-secondary);
-        }
-
         /* Segmented Control */
         .nav-tabs {
             display: flex;
@@ -581,14 +511,6 @@
         </div>
     </div>
 
-    <!-- Widget Prossime Partite -->
-    <div id="upcomingWidget" class="widget-upcoming hidden">
-        <div class="widget-upcoming-title">
-            <span>⚡ Prossime Partite</span>
-        </div>
-        <div id="upcomingGrid" class="upcoming-grid"></div>
-    </div>
-
     <!-- Sub-tabs: Mie Presenze vs Tabella Squadra -->
     <div id="navTabs" class="nav-tabs hidden">
         <button id="tabMyBtn" class="tab-btn active" onclick="switchTab('my')">✏️ Le Mie Presenze</button>
@@ -757,16 +679,41 @@
         let attendanceData = {};
         let matchesData = [];
 
+        // Converte una data "GG/MM" (o "GG/MM/AAAA") in un oggetto Date coerente con l'anno sportivo (Set-Lug)
+        function parseMatchDate(dateStr) {
+            if (!dateStr) return new Date(8640000000000000);
+            const parts = dateStr.trim().split('/');
+            if (parts.length < 2) return new Date(8640000000000000);
+
+            const day = parseInt(parts[0], 10);
+            const month = parseInt(parts[1], 10);
+
+            if (parts.length === 3) {
+                let year = parseInt(parts[2], 10);
+                if (year < 100) year += 2000;
+                return new Date(year, month - 1, day);
+            }
+
+            const now = new Date();
+            const currentYear = now.getFullYear();
+            const currentMonth = now.getMonth() + 1;
+            const seasonStartYear = currentMonth >= 9 ? currentYear : currentYear - 1;
+            const matchYear = month >= 9 ? seasonStartYear : seasonStartYear + 1;
+
+            return new Date(matchYear, month - 1, day);
+        }
+
         // Inizializzazione e ascolto Realtime delle Partite da Firebase
         db.ref('matches').on('value', (snapshot) => {
             const val = snapshot.val();
             if (!val) {
-                // Se il nodo matches su Firebase non esiste ancora, lo popoliamo col calendario iniziale
                 db.ref('matches').set(INITIAL_MATCHES);
-                matchesData = INITIAL_MATCHES;
+                matchesData = [...INITIAL_MATCHES];
             } else {
                 matchesData = Array.isArray(val) ? val.filter(Boolean) : Object.values(val);
             }
+            // Ordina cronologicamente tutte le partite
+            matchesData.sort((a, b) => parseMatchDate(a.date) - parseMatchDate(b.date));
             refreshUI();
         });
 
@@ -793,7 +740,6 @@
             localStorage.setItem('mb_user', userName);
             document.getElementById('currentUserName').innerText = userName;
             document.getElementById('userSelectionScreen').classList.add('hidden');
-            document.getElementById('upcomingWidget').classList.remove('hidden');
             document.getElementById('navTabs').classList.remove('hidden');
             document.getElementById('userBar').classList.remove('hidden');
             refreshUI();
@@ -803,7 +749,6 @@
             currentUser = null;
             localStorage.removeItem('mb_user');
             document.getElementById('userSelectionScreen').classList.remove('hidden');
-            document.getElementById('upcomingWidget').classList.add('hidden');
             document.getElementById('navTabs').classList.add('hidden');
             document.getElementById('userBar').classList.add('hidden');
             document.getElementById('adminMatchSection').classList.add('hidden');
@@ -835,7 +780,6 @@
 
             document.getElementById('btnSectionOpponents').classList.toggle('active', isOpponents);
             document.getElementById('navTabs').classList.toggle('hidden', isOpponents);
-            document.getElementById('upcomingWidget').classList.toggle('hidden', isOpponents);
             document.getElementById('opponentsContainer').classList.toggle('hidden', !isOpponents);
 
             // Se l'utente è Rob o Waiz, mostra il pannello di gestione della partita
@@ -846,7 +790,6 @@
                 document.getElementById('matrixContainer').classList.add('hidden');
                 renderOpponents();
             } else {
-                renderUpcomingWidget();
                 if (activeTab === 'my') {
                     document.getElementById('itemsContainer').classList.remove('hidden');
                     document.getElementById('matrixContainer').classList.add('hidden');
@@ -857,32 +800,6 @@
                     renderMatrix();
                 }
             }
-        }
-
-        function renderUpcomingWidget() {
-            const nextEvents = matchesData.slice(0, 2);
-            const grid = document.getElementById('upcomingGrid');
-
-            if (nextEvents.length === 0) {
-                grid.innerHTML = `<div style="font-size:0.8rem; color:var(--text-secondary);">Nessuna partita in programma.</div>`;
-                return;
-            }
-
-            grid.innerHTML = nextEvents.map(evt => {
-                const status = (attendanceData[evt.id] || {})[currentUser];
-                let statusBadge = status === 'YES' ? '🟢 Presente' : status === 'NO' ? '🔴 Assente' : status === 'MAYBE' ? '🟡 In forse' : '⚪ Da confermare';
-
-                return `
-                    <div class="upcoming-card">
-                        <span class="upcoming-card-type">🏆 Partita</span>
-                        <div class="upcoming-card-title">${evt.title}</div>
-                        <div class="upcoming-card-info">📅 ${evt.date} | 📍 ${evt.location}</div>
-                        <div style="font-size:0.75rem; font-weight:600; margin-top:8px; color:var(--text-secondary);">
-                            Stato personale: <strong>${statusBadge}</strong>
-                        </div>
-                    </div>
-                `;
-            }).join('');
         }
 
         function setPresence(itemId, status) {
@@ -970,13 +887,11 @@
             let updatedList = [...matchesData];
 
             if (idVal) {
-                // Modifica partita esistente
                 const idx = updatedList.findIndex(m => m.id == idVal);
                 if (idx !== -1) {
                     updatedList[idx] = { id: Number(idVal), round: roundVal, date: dateVal, title: titleVal, location: locationVal };
                 }
             } else {
-                // Nuova partita
                 const maxId = updatedList.reduce((max, item) => item.id > max ? item.id : max, 0);
                 const newMatch = {
                     id: maxId + 1,
